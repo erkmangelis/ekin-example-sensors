@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sensors.Analyzers/Sensors.Analyzers.csproj" />
+    <Project Path="src/Sensors.Analyzers.CodeFixes/Sensors.Analyzers.CodeFixes.csproj" />
+    <Project Path="src/Sensors.Api/Sensors.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sensors.Analyzers.Tests/Sensors.Analyzers.Tests.csproj" />
+    <Project Path="tests/Sensors.Api.IntegrationTests/Sensors.Api.IntegrationTests.csproj" />
+    <Project Path="tests/Sensors.Api.UnitTests/Sensors.Api.UnitTests.csproj" />
+  </Folder>
+</Solution>
