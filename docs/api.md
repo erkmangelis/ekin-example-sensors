@@ -1,5 +1,7 @@
 # API conventions
 
+> **In this app:** Ekin wrote this page around its notes example, which monitoring replaced. The rules hold here: errors are ProblemDetails with a `code`, `POST /v1/devices` and `POST /v1/devices/{id}/rules` take an `Idempotency-Key`, and there is no v2 (it served only notes). Lists here are small: devices come all at once, and alerts take a `limit` instead of pages. Where a section names a notes route, read it as the pattern, not as a route this app has.
+
 How the endpoints behave, using Notes as the example. Follow the same rules when you add a feature.
 
 ## Versions

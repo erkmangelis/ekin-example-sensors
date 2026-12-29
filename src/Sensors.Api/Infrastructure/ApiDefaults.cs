@@ -181,6 +181,13 @@ internal static class ApiDefaults
             return RateLimitPartition.GetNoLimiter("disabled");
         }
 
+        // Devices are limited one by one on the ingestion endpoint (ReadingIngestion.RateLimitPolicy). Many
+        // devices share one address behind a site's router, so the per-address limit here would starve them.
+        if (context.User.HasClaim(claim => claim.Type == DeviceAuthenticationHandler.DeviceIdClaimType))
+        {
+            return RateLimitPartition.GetNoLimiter("device");
+        }
+
         var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
         var key = userId is not null ? $"user:{userId}" : $"ip:{context.Connection.RemoteIpAddress}";
 

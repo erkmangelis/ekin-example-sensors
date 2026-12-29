@@ -1,5 +1,7 @@
 # Hand-written SQL with Dapper
 
+> **In this app:** no Dapper query was needed. The hand-written SQL is on readings (ingestion with `unnest`, charts with `time_bucket`, the rollups), through EF Core's `ExecuteSqlAsync` and `SqlQuery` with parameters; see [time-series.md](time-series.md). The notes example below is Ekin's.
+
 EF Core is the default for every query and every write. Reach for [Dapper](https://github.com/DapperLib/Dapper)
 (Apache-2.0) only for a read path you have measured as hot, where EF's generated SQL or its
 materialization costs too much: a large export, a dashboard aggregate, a report with window functions.

@@ -8,10 +8,13 @@ internal static class Roles
 {
     public const string Admin = "admin";
 
+    /// <summary>Watches the dashboard and acknowledges alerts.</summary>
+    public const string Operator = "operator";
+
     /// <summary>Read-only access to everyone's data, for support and audits.</summary>
     public const string Auditor = "auditor";
 
-    public static readonly string[] All = [Admin, Auditor];
+    public static readonly string[] All = [Admin, Operator, Auditor];
 }
 
 /// <summary>
@@ -22,7 +25,15 @@ internal static class Permissions
 {
     public const string ClaimType = "permission";
 
-    public const string NotesReadAll = "notes.read.all";
+    /// <summary>See devices, live readings, history and alerts.</summary>
+    public const string MonitoringRead = "monitoring.read";
+
+    /// <summary>Acknowledge alerts.</summary>
+    public const string AlertsAcknowledge = "alerts.acknowledge";
+
+    /// <summary>Add, change and retire devices, hand out their keys, and set alert rules.</summary>
+    public const string DevicesManage = "devices.manage";
+
     public const string AuditRead = "audit.read";
     public const string UsersRead = "users.read";
     public const string UsersManageRoles = "users.roles.manage";
@@ -32,13 +43,16 @@ internal static class Permissions
     {
         [Roles.Admin] =
         [
-            NotesReadAll,
+            MonitoringRead,
+            AlertsAcknowledge,
+            DevicesManage,
             AuditRead,
             UsersRead,
             UsersManageRoles,
             JobsManage,
         ],
-        [Roles.Auditor] = [NotesReadAll, AuditRead, UsersRead],
+        [Roles.Operator] = [MonitoringRead, AlertsAcknowledge],
+        [Roles.Auditor] = [MonitoringRead, AuditRead, UsersRead],
     };
 
     /// <summary>Lets only callers with <paramref name="permission"/> through; others get 403, or 401 when signed out.</summary>

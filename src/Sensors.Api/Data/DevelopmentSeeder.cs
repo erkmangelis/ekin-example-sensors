@@ -6,16 +6,16 @@ namespace Sensors.Api.Data;
 /// <summary>Sample data for local development. Never runs outside the Development environment.</summary>
 internal sealed partial class DevelopmentSeeder(
     AppDbContext db,
+    ReadingsDbContext readings,
     UserManager<AppUser> users,
+    ReadingRollupJob rollups,
     IConfiguration configuration,
     TimeProvider time,
     ILogger<DevelopmentSeeder> logger)
 {
-    public const string UserEmail = "dev@example.com";
-
     public async Task SeedAsync(CancellationToken cancellationToken)
     {
-        if (await db.Notes.IgnoreQueryFilters([SoftDelete.Filter]).AnyAsync(cancellationToken))
+        if (await db.Devices.AnyAsync(cancellationToken))
         {
             return;
         }
@@ -28,39 +28,12 @@ internal sealed partial class DevelopmentSeeder(
             return;
         }
 
-        var user = await users.FindByEmailAsync(UserEmail);
-        if (user is null)
-        {
-            user = new AppUser { UserName = UserEmail, Email = UserEmail, EmailConfirmed = true };
-            var created = await users.CreateAsync(user, password);
-            if (!created.Succeeded)
-            {
-                throw new InvalidOperationException(
-                    $"Could not create the development user: {string.Join("; ", created.Errors.Select(error => error.Description))}");
-            }
-
-            await users.AddToRoleAsync(user, Roles.Admin);
-        }
-
-        var ownerId = user.Id;
-        var now = time.GetUtcNow();
-        string[] titles = ["Welcome", "Try the API reference at /scalar", "Delete this seed data when you start"];
-        for (var i = 0; i < titles.Length; i++)
-        {
-            var createdAt = now.AddMinutes(-i);
-            db.Notes.Add(new Note
-            {
-                Id = Guid.CreateVersion7(createdAt),
-                OwnerId = ownerId,
-                Title = titles[i],
-                Content = "Development seed data.",
-                CreatedAt = createdAt,
-            });
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
+        // The keys are not kept or logged: rotate a device's key on its page to get one.
+        await SampleData.SeedFixedAsync(db, users, password, time, cancellationToken);
+        await SampleData.FillHistoryAsync(db, readings, time.GetUtcNow(), cancellationToken);
+        await rollups.RollUpAsync(readings, cancellationToken);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Development seed skipped: set DevelopmentSeed:UserPassword in user secrets to create " + UserEmail + " with sample notes.")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Development seed skipped: set DevelopmentSeed:UserPassword in user secrets to create the sample accounts, devices and a day of readings.")]
     private static partial void LogSeedSkipped(ILogger logger);
 }

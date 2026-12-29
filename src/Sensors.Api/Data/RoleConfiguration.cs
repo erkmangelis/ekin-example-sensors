@@ -25,5 +25,12 @@ internal sealed class RoleConfiguration : IEntityTypeConfiguration<IdentityRole>
                 Name = Roles.Auditor,
                 NormalizedName = Roles.Auditor.ToUpperInvariant(),
                 ConcurrencyStamp = "7c1d2f4e-0a6b-4c3d-9e8f-1a2b3c4d5e12",
+            },
+            new IdentityRole
+            {
+                Id = "7c1d2f4e-0a6b-4c3d-9e8f-1a2b3c4d5e03",
+                Name = Roles.Operator,
+                NormalizedName = Roles.Operator.ToUpperInvariant(),
+                ConcurrencyStamp = "7c1d2f4e-0a6b-4c3d-9e8f-1a2b3c4d5e13",
             });
 }

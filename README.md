@@ -1,8 +1,60 @@
-# Sensors
+# Sensor monitoring: an Ekin example
 
-An HTTP API on .NET 10, generated from the `ek-api` template (see `template-origin.json`).
+Monitoring for a site full of sensors, built with [Ekin](https://getekin.dev) 1.5.0 as an example
+and a lab test of the template. Devices (cold room probes, a freezer, a server room climate sensor,
+an air quality sensor, a power meter) send readings every few seconds with keys of their own. People
+watch the values move live, read charts of any range from an hour to a year, and get alert emails
+when a value stays out of range or a device goes silent. Operators acknowledge alerts; admins add
+devices, set rules and add people. The site and its devices are made up.
 
-## Run it
+What it had to do: [docs/needs.md](docs/needs.md). What fit in Ekin and what did not:
+[docs/findings.md](docs/findings.md).
+
+![The live dashboard](docs/screenshots/dashboard.png)
+
+## Try it
+
+With [Docker Desktop](https://www.docker.com/products/docker-desktop/) running, from this folder:
+
+```bash
+docker compose -f compose.demo.yaml up --build
+```
+
+Open <http://localhost:8080>. The first build takes a few minutes. Every browser tab gets its own
+copy of the sample site (its own PostgreSQL database with TimescaleDB) with a fresh day of readings,
+and the page plays the six devices: each sends its readings to the real ingest endpoint with its own
+key every five seconds. Sign in as the admin or the operator in one click, then open **Devices** in
+the top bar and push Cold room 1 out of range: two minutes later its rule opens an alert, the
+dashboard turns red and an email lands under **Emails**. Close the tab to start fresh; nobody sees
+what anyone else did. Stop with `Ctrl+C`; nothing is kept. Port 8080 taken?
+`DEMO_PORT=8090 docker compose -f compose.demo.yaml up --build`.
+
+| | |
+| --- | --- |
+| ![A device's chart and rules](docs/screenshots/device.png) | ![Alerts, open and closed](docs/screenshots/alerts.png) |
+| ![The simulated devices](docs/screenshots/simulator.png) | ![The alert email, caught by the demo](docs/screenshots/emails.png) |
+
+## How it was made
+
+```bash
+ek new Sensors --auth identity --db postgres --email smtp --jobs hangfire --realtime \
+  --timeseries --cache memory --agents claude
+```
+
+The first commit is that output, untouched, so `git diff` from it shows everything added for
+monitoring. Why each option: [docs/findings.md](docs/findings.md#the-command-and-why). Devices and
+their keys live in `src/Sensors.Api/Features/Devices/`, readings, summaries and charts in
+`src/Sensors.Api/Features/Readings/`, alerts in `src/Sensors.Api/Features/Alerts/`, the web app in
+`web/` and the demo-only parts in `src/Sensors.Api/Demo/` and `web/src/demo/`. The slim bar on top
+of the app is demo-only; it tells the same story inside the app and can be hidden.
+
+## Develop
+
+The rest of this file is Ekin's own guide to the generated API, kept as it came, with monitoring in
+place of Ekin's notes example. Build the web app once with `cd web && npm ci && npm run build`
+(or run `npm run dev` beside the API for hot reload).
+
+### Run it
 
 ```bash
 cp .env.example .env                 # set POSTGRES_PASSWORD
@@ -14,7 +66,8 @@ dotnet run --project src/Sensors.Api
 Open <http://localhost:5080/scalar> for the API reference. Health: `/health/live` and `/health/ready`.
 [docs/api.md](docs/api.md) covers paging, filtering, concurrent edits and safe retries, and
 [docs/background-work.md](docs/background-work.md) covers work that runs outside requests.
-[docs/time-series.md](docs/time-series.md) covers readings, time buckets and retention.
+[docs/time-series.md](docs/time-series.md) covers devices, ingestion, the minute and hour summaries,
+charts, retention and alerts.
 [docs/realtime.md](docs/realtime.md) covers SignalR, server-sent events and WebSockets.
 [docs/outbound-http.md](docs/outbound-http.md) covers calling other services safely.
 [docs/caching.md](docs/caching.md) covers HybridCache, output caching and how fresh cached data is.
@@ -24,10 +77,13 @@ and [docs/feature-flags.md](docs/feature-flags.md) turning features on and off w
 
 ### Sign in
 
-1. `POST /v1/auth/register` with `{ "email": "...", "password": "..." }` (12 characters or more).
-2. In Development the confirmation link is written to the console log. Open it.
-3. `POST /v1/auth/login` returns an access token and a refresh token. Send `Authorization: Bearer <accessToken>`.
-4. `POST /v1/auth/refresh` with the refresh token when the access token expires (after 60 minutes).
+Sign-up is closed (`Identity:AllowRegistration` is false): an admin adds people with
+`POST /v1/admin/team` `{ "email": "...", "role": "operator" }`, and they get an email with a code to
+set their password through `POST /v1/auth/resetPassword`. The first admin comes from the
+development seed or the SQL below.
+
+1. `POST /v1/auth/login` returns an access token and a refresh token. Send `Authorization: Bearer <accessToken>`.
+2. `POST /v1/auth/refresh` with the refresh token when the access token expires (after 60 minutes).
 
 Two-factor sign-in with an authenticator app is built in: `POST /v1/auth/manage/2fa` returns a
 shared key for the app, and the same endpoint with `{ "enable": true, "twoFactorCode": "..." }`
@@ -59,8 +115,8 @@ Outside Development the app needs `DataProtection:Certificate`
 (`bash scripts/dataprotection-certificate.sh`). Security events go to the `Sensors.Security` log
 category. All of it: [docs/account-security.md](docs/account-security.md).
 
-To get a confirmed `dev@example.com` user with sample notes, set a password in user secrets before
-the first run: `dotnet user-secrets set DevelopmentSeed:UserPassword "<password>" --project src/Sensors.Api`.
+To get the sample accounts (`admin@example.com`, `operator@example.com`), six devices with a day of
+readings and their alert rules, set a password in user secrets before the first run: `dotnet user-secrets set DevelopmentSeed:UserPassword "<password>" --project src/Sensors.Api`.
 
 
 ### Email
@@ -82,8 +138,8 @@ In production, set `EMAIL_FROM` and the `SMTP_*` values in `.env`. The messages 
 ### Roles and permissions
 
 Endpoints check permissions; roles grant them. `src/Sensors.Api/Features/Auth/Permissions.cs`
-lists both: `admin` can do everything, `auditor` can read everything. Admin endpoints live under
-`/v1/admin`, for example `GET /v1/admin/notes`.
+lists both: `admin` can do everything, `operator` watches and acknowledges alerts, `auditor` can
+read everything. Admin endpoints live under `/v1/admin`, for example `GET /v1/admin/users`.
 The roles are seeded by the migrations. Admins change a user's roles with
 `PUT /v1/admin/users/{id}/roles`; the change applies from the user's next sign-in. To make the first
 admin, add the role in the database:
@@ -94,7 +150,7 @@ SELECT u."Id", r."Id" FROM "AspNetUsers" u, "AspNetRoles" r
 WHERE u."NormalizedEmail" = upper('you@example.com') AND r."Name" = 'admin';
 ```
 
-The development seed user `dev@example.com` is an admin.
+The development seed user `admin@example.com` is an admin.
 
 ### API keys
 
@@ -103,11 +159,12 @@ creates one, and the response shows the key once:
 
 ```http
 POST /v1/api-keys
-{ "name": "Nightly export", "scopes": ["notes:read"], "expiresInDays": 90 }
+{ "name": "Nightly report", "scopes": ["monitoring:read"], "expiresInDays": 90 }
 ```
 
-Send it as the `X-Api-Key` header. A key acts as its owner but only within its scopes
-(`notes:read`, `notes:write`), and it never reaches `/v1/api-keys` or `/v1/admin`. Only a SHA-256
+Send it as the `X-Api-Key` header. A key acts as its owner, with no more than the owner's own
+permissions, and only within its scopes (`monitoring:read`: devices, charts, exports and alerts). It
+never writes, and it never reaches `/v1/api-keys` or `/v1/admin`. Only a SHA-256
 hash is stored. `POST /v1/api-keys/{id}/rotate` issues a replacement and keeps the old key working
 for `overlapHours` (default 0), and `DELETE /v1/api-keys/{id}` revokes it.
 
@@ -146,21 +203,24 @@ src/Sensors.Api/
   Infrastructure/Email/   email transports (SMTP, development log) and message templates
   Common/                 shared types: paging, sorting, record metadata, soft delete
   Resources/              messages in English (Messages.resx) and Turkish (Messages.tr.resx)
-  Features/Notes/         the example feature: contracts, endpoints, storage
+  Features/Devices/       devices, their keys (the Device sign-in scheme) and their endpoints
+  Features/Readings/      ingestion, readings in a TimescaleDB hypertable, minute and hour summaries, charts, retention
+  Features/Alerts/        alert rules, the evaluator, alert emails and acknowledgement
   Features/Realtime/      SignalR hub, server-sent events and the WebSocket protocol
-  Features/Readings/      sensor readings in a TimescaleDB hypertable, buckets and retention
-  Features/Auth/          ASP.NET Core Identity setup and email senders
+  Features/Auth/          ASP.NET Core Identity setup, email senders, closed sign-up and adding team members
   Data/                   AppDbContext, entity configuration, audit interceptor, migrations, development seed
   Features/Audit/         audit history endpoints
+  Demo/                   demo-only: a database per visitor (off unless Demo:Enabled)
 src/Sensors.Analyzers/  the project's own code rules, with code fixes in Sensors.Analyzers.CodeFixes
 tests/Sensors.Api.UnitTests/
 tests/Sensors.Api.IntegrationTests/
 tests/Sensors.Analyzers.Tests/
 loadtest/                 k6 load test
+web/                      the web app (React, Vite), built into src/Sensors.Api/wwwroot
 ```
 
 Add a feature as a new folder under `Features/` with its own endpoints, contracts and storage, and
-register it in `Program.cs` the way Notes is.
+register it in `Program.cs` the way Devices is.
 
 ## Ship it
 

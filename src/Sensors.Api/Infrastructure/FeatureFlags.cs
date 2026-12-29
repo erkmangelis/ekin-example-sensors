@@ -12,10 +12,10 @@ namespace Sensors.Api.Infrastructure;
 internal static class FeatureFlags
 {
     /// <summary>
-    /// <c>GET /notes/export</c>, which streams every matching note. On by default; an operations
-    /// switch to turn off without a deploy if exports ever slow the database down.
+    /// <c>GET /devices/{id}/export</c>, which streams a metric's readings as CSV. On by default; an
+    /// operations switch to turn off without a deploy if exports ever slow the database down.
     /// </summary>
-    public const string NoteExport = "NoteExport";
+    public const string ReadingExport = "ReadingExport";
 
     /// <summary>Flags from configuration, so environment variables and user secrets can switch them.</summary>
     public static WebApplicationBuilder AddFeatureFlags(this WebApplicationBuilder builder)

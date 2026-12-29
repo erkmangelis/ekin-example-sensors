@@ -8,7 +8,7 @@ public sealed class IdempotencyTests(ApiFactory api) : IAsyncLifetime
 {
     private HttpClient _client = null!;
 
-    public async ValueTask InitializeAsync() => _client = (await TestUsers.SignInNewUserAsync(api)).Client;
+    public async ValueTask InitializeAsync() => _client = (await TestUsers.SignInNewUserAsync(api, Roles.Admin)).Client;
 
     public ValueTask DisposeAsync()
     {
@@ -22,8 +22,8 @@ public sealed class IdempotencyTests(ApiFactory api) : IAsyncLifetime
         var key = Guid.NewGuid().ToString();
         var title = UniqueTitle();
 
-        var first = await PostAsync(key, new { title });
-        var retry = await PostAsync(key, new { title });
+        var first = await PostAsync(key, Device(title));
+        var retry = await PostAsync(key, Device(title));
 
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
@@ -33,17 +33,17 @@ public sealed class IdempotencyTests(ApiFactory api) : IAsyncLifetime
         Assert.Equal(
             await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
             await retry.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        var page = await _client.GetFromJsonAsync<PagedResult<NoteResponse>>($"/v1/notes?search={Uri.EscapeDataString(title)}", TestContext.Current.CancellationToken);
-        Assert.Single(page!.Items);
+        var devices = await _client.GetFromJsonAsync<List<DeviceResponse>>("/v1/devices", TestContext.Current.CancellationToken);
+        Assert.Single(devices!, device => device.Name == title);
     }
 
     [Fact]
     public async Task Reusing_a_key_for_a_different_request_answers_422()
     {
         var key = Guid.NewGuid().ToString();
-        await PostAsync(key, new { title = UniqueTitle() });
+        await PostAsync(key, Device(UniqueTitle()));
 
-        var response = await PostAsync(key, new { title = UniqueTitle() });
+        var response = await PostAsync(key, Device(UniqueTitle()));
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
     }
@@ -60,7 +60,7 @@ public sealed class IdempotencyTests(ApiFactory api) : IAsyncLifetime
                 TestContext.Current.CancellationToken);
         }
 
-        var response = await PostAsync(key, new { title = UniqueTitle() });
+        var response = await PostAsync(key, Device(UniqueTitle()));
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
@@ -75,7 +75,7 @@ public sealed class IdempotencyTests(ApiFactory api) : IAsyncLifetime
             key = new string('k', IdempotencyRecord.KeyMaxLength + 1);
         }
 
-        var response = await PostAsync(key, new { title = UniqueTitle() });
+        var response = await PostAsync(key, Device(UniqueTitle()));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -84,10 +84,10 @@ public sealed class IdempotencyTests(ApiFactory api) : IAsyncLifetime
     public async Task Keys_belong_to_the_caller_who_sent_them()
     {
         var key = Guid.NewGuid().ToString();
-        var other = await TestUsers.SignInNewUserAsync(api);
-        await PostAsync(key, new { title = UniqueTitle() });
+        var other = await TestUsers.SignInNewUserAsync(api, Roles.Admin);
+        await PostAsync(key, Device(UniqueTitle()));
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/notes") { Content = JsonContent.Create(new { title = UniqueTitle() }) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/devices") { Content = JsonContent.Create(Device(UniqueTitle())) };
         request.Headers.Add(IdempotencyMiddleware.HeaderName, key);
         var response = await other.Client.SendAsync(request, TestContext.Current.CancellationToken);
 
@@ -100,10 +100,13 @@ public sealed class IdempotencyTests(ApiFactory api) : IAsyncLifetime
 
     private async Task<HttpResponseMessage> PostAsync(string key, object body)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/notes") { Content = JsonContent.Create(body) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/devices") { Content = JsonContent.Create(body) };
         request.Headers.TryAddWithoutValidation(IdempotencyMiddleware.HeaderName, key);
         return await _client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
-    private static string UniqueTitle() => $"Note {Guid.NewGuid():N}";
+    private static string UniqueTitle() => $"Probe {Guid.NewGuid():N}";
+
+    private static object Device(string name) =>
+        new { name, site = "Lab", kind = "Probe", metrics = new[] { new { name = "temperature", unit = "°C", minimum = 0, maximum = 10 } } };
 }

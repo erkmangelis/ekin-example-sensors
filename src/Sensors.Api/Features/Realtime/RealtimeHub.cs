@@ -11,9 +11,19 @@ namespace Sensors.Api.Features.Realtime;
 /// Only signed-in users connect, and <c>Clients.User(id)</c> reaches every connection of that user,
 /// matched on the <c>NameIdentifier</c> claim.
 /// </remarks>
-internal sealed class RealtimeHub(TimeProvider time) : Hub
+internal sealed class RealtimeHub(TimeProvider time, RealtimeAudience audience) : Hub
 {
     public const string EventMethod = "event";
+
+    public override async Task OnConnectedAsync()
+    {
+        if (audience.GroupOf(Context) is { } group)
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, group);
+        }
+
+        await base.OnConnectedAsync();
+    }
 
     /// <summary>A round trip clients can use to check the connection: returns the server's time.</summary>
     public DateTimeOffset Ping() => time.GetUtcNow();

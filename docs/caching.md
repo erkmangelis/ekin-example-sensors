@@ -1,5 +1,7 @@
 # Caching
 
+> **In this app:** the cache holds device keys and each device's metric names for 30 seconds (`DeviceAuthentication.cs`, `ReadingIngestion.cs`), so a device that sends every few seconds costs one insert and no lookups. Giving a device a new key, retiring it or changing its metrics removes the entries at once. Keys include `DatabaseRouting.Key`. The notes example below is Ekin's; the rules are the ones followed here.
+
 Two kinds of cache, both in each instance's memory and set up in
 `src/Sensors.Api/Infrastructure/Caching`:
 

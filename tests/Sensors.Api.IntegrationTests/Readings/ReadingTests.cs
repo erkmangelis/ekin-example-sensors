@@ -3,124 +3,201 @@ using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using static Sensors.Api.IntegrationTests.Monitoring.Monitoring;
 
 namespace Sensors.Api.IntegrationTests.Readings;
 
-/// <summary>
-/// Readings through the HTTP API, against TimescaleDB. Tests share the database, so each one uses
-/// sensors of its own.
-/// </summary>
-public sealed class ReadingTests(ApiFactory api)
+/// <summary>Devices send readings with their own key; charts read them back at the right detail.</summary>
+public sealed class ReadingTests(ApiFactory api) : IAsyncLifetime
 {
-    /// <summary>Noon two days ago: recent, so the retention test never drops what other tests store.</summary>
-    private static readonly DateTimeOffset _start = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero).AddDays(-2).AddHours(12);
-
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private TestUser _admin = null!;
+
+    public async ValueTask InitializeAsync() => _admin = await TestUsers.SignInNewUserAsync(api, Roles.Admin);
+
+    public ValueTask DisposeAsync()
+    {
+        _admin.Client.Dispose();
+        return ValueTask.CompletedTask;
+    }
 
     [Fact]
     public async Task A_batch_is_stored_once_even_when_it_is_sent_again()
     {
-        using var client = await ClientAsync();
-        var sensor = Sensor();
-        var batch = new[] { Reading(sensor, 0, 20.5), Reading(sensor, 1, 21), Reading(sensor, 2, 21.5) };
+        var created = await CreateDeviceAsync(_admin.Client);
+        using var device = DeviceClient(api, created.Key);
+        var now = Now();
+        (string, DateTimeOffset, double)[] batch = [("temperature", now.AddSeconds(-2), 4.1), ("temperature", now.AddSeconds(-1), 4.2)];
 
-        var first = await IngestAsync(client, batch);
-        var again = await IngestAsync(client, batch);
+        var first = await IngestAsync(device, batch);
+        var again = await IngestAsync(device, batch);
 
-        Assert.Equal(new IngestReadingsResponse(3, 3), first);
-        Assert.Equal(new IngestReadingsResponse(3, 0), again);
-        var stored = (await client.GetFromJsonAsync<List<ReadingResponse>>($"/v1/readings/{sensor}?{Range(0, 10)}", Token))!;
-        Assert.Equal([20.5, 21, 21.5], stored.Select(reading => reading.Value));
-        Assert.Equal(_start.AddMinutes(1), stored[1].Time);
+        Assert.Equal((2, 2), (first.Received, first.Stored));
+        Assert.Equal((2, 0), (again.Received, again.Stored));
     }
 
     [Fact]
-    public async Task Buckets_hold_the_average_minimum_maximum_and_count_of_their_slice_of_time()
+    public async Task Unknown_metrics_and_readings_from_the_future_or_too_long_ago_are_refused_one_by_one()
     {
-        using var client = await ClientAsync();
-        var sensor = Sensor();
-        await IngestAsync(client, [Reading(sensor, 0, 1), Reading(sensor, 10, 3), Reading(sensor, 59, 8), Reading(sensor, 70, 5)]);
+        var created = await CreateDeviceAsync(_admin.Client);
+        using var device = DeviceClient(api, created.Key);
+        var now = Now();
 
-        var buckets = await client.GetFromJsonAsync<List<ReadingBucket>>($"/v1/readings/{sensor}/buckets?{Range(0, 120)}&bucketMinutes=60", Token);
+        var answer = await IngestAsync(device, ("temperature", now, 4), ("pressure", now, 1), ("temperature", now.AddHours(1), 4), ("temperature", now.AddDays(-30), 4));
 
-        Assert.Equal(
-            [new ReadingBucket(_start, 4, 1, 8, 3), new ReadingBucket(_start.AddHours(1), 5, 5, 5, 1)],
-            buckets!.Select(bucket => bucket with { Bucket = bucket.Bucket.ToUniversalTime() }));
+        Assert.Equal(1, answer.Stored);
+        Assert.Equal([(1, RejectedReason.UnknownMetric), (2, RejectedReason.InFuture), (3, RejectedReason.TooOld)], answer.Rejected.Select(item => (item.Index, item.Reason)));
     }
 
     [Fact]
-    public async Task Latest_answers_the_newest_reading_of_each_sensor()
+    public async Task Only_a_device_key_sends_readings()
     {
-        using var client = await ClientAsync();
-        var (first, second) = (Sensor(), Sensor());
-        await IngestAsync(client, [Reading(first, 5, 1), Reading(first, 9, 2), Reading(second, 3, 7), Reading(first, 1, 3)]);
+        var created = await CreateDeviceAsync(_admin.Client);
+        using var anonymous = api.CreateClient();
+        using var wrongKey = DeviceClient(api, created.Key[..^4] + "AAAA");
+        var batch = Batch(("temperature", Now(), 4));
 
-        var latest = await client.GetFromJsonAsync<List<ReadingResponse>>("/v1/readings/latest", Token);
-
-        var mine = latest!.Where(reading => reading.SensorId == first || reading.SensorId == second).OrderBy(reading => reading.SensorId == second).ToList();
-        Assert.Equal([2.0, 7.0], mine.Select(reading => reading.Value));
-        Assert.Equal(_start.AddMinutes(9), mine[0].Time);
+        // A person's sign-in, even an admin's, is not a device.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _admin.Client.PostAsJsonAsync("/v1/ingest", batch, Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync("/v1/ingest", batch, Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await wrongKey.PostAsJsonAsync("/v1/ingest", batch, Token)).StatusCode);
     }
 
-    [Theory]
-    [InlineData("from=2026-03-02T00:00:00Z&to=2026-03-01T00:00:00Z")]
-    [InlineData("from=2026-01-01T00:00:00Z&to=2026-03-01T00:00:00Z")]
-    [InlineData("to=2026-03-01T00:00:00Z")]
-    public async Task A_backwards_too_long_or_open_range_is_refused(string range)
+    [Fact]
+    public async Task A_device_key_reaches_nothing_but_ingestion()
     {
-        using var client = await ClientAsync();
+        var created = await CreateDeviceAsync(_admin.Client);
+        using var device = DeviceClient(api, created.Key);
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/v1/readings/{Sensor()}?{range}", Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await device.GetAsync("/v1/devices", Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await device.GetAsync("/v1/alerts", Token)).StatusCode);
     }
 
     [Fact]
     public async Task An_empty_or_oversized_batch_is_refused()
     {
-        using var client = await ClientAsync();
-        var sensor = Sensor();
-        var tooMany = Enumerable.Range(0, IngestReadingsRequest.MaxReadings + 1).Select(minute => Reading(sensor, minute, minute)).ToArray();
+        var created = await CreateDeviceAsync(_admin.Client);
+        using var device = DeviceClient(api, created.Key);
+        var now = Now();
 
-        var empty = await client.PostAsJsonAsync("/v1/readings", new { readings = Array.Empty<object>() }, Token);
-        var oversized = await client.PostAsJsonAsync("/v1/readings", new { readings = tooMany }, Token);
+        var empty = await device.PostAsJsonAsync("/v1/ingest", new { readings = Array.Empty<object>() }, Token);
+        var oversized = await device.PostAsJsonAsync("/v1/ingest", Batch([.. Enumerable.Range(0, IngestRequest.MaxReadings + 1).Select(i => ("temperature", now.AddSeconds(-i), 1.0))]), Token);
 
         Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, oversized.StatusCode);
     }
 
     [Fact]
-    public async Task Retention_drops_readings_older_than_the_retention_period()
+    public async Task A_device_that_sends_shows_its_latest_values_and_is_online()
     {
-        using var client = await ClientAsync();
-        var sensor = Sensor();
-        var now = DateTimeOffset.UtcNow;
-        await IngestAsync(client, [new { sensorId = sensor, time = now.AddDays(-200), value = 1.0 }, new { sensorId = sensor, time = now.AddMinutes(-5), value = 2.0 }]);
+        var created = await CreateDeviceAsync(_admin.Client, "temperature", "humidity");
+        using var device = DeviceClient(api, created.Key);
+        var now = Now();
+        await IngestAsync(device, ("temperature", now.AddSeconds(-5), 3.0), ("temperature", now, 3.5), ("humidity", now, 70));
 
+        var read = await _admin.Client.GetFromJsonAsync<DeviceResponse>($"/v1/devices/{created.Device.Id}", Token);
+
+        Assert.True(read!.Online);
+        Assert.Equal([("humidity", 70.0), ("temperature", 3.5)], read.Metrics.Select(metric => (metric.Name, metric.Latest!.Value)));
+    }
+
+    [Fact]
+    public async Task A_short_chart_reads_raw_readings_in_buckets()
+    {
+        var created = await CreateDeviceAsync(_admin.Client);
+        using var device = DeviceClient(api, created.Key);
+        var start = Now().AddMinutes(-30);
+        await IngestAsync(device, [.. Enumerable.Range(0, 30).Select(minute => ("temperature", start.AddMinutes(minute), (double)minute))]);
+
+        var series = await SeriesAsync(created.Device.Id, start, start.AddMinutes(30));
+
+        Assert.Equal(SeriesSource.Raw, series.Source);
+        Assert.Equal(6, series.StepSeconds);
+        Assert.Equal(30, series.Points.Sum(point => point.Count));
+        Assert.Equal((0, 29), (series.Points.Min(point => point.Minimum), series.Points.Max(point => point.Maximum)));
+    }
+
+    [Fact]
+    public async Task A_long_chart_reads_minute_summaries_that_the_rollup_made_and_running_it_again_changes_nothing()
+    {
+        var created = await CreateDeviceAsync(_admin.Client);
+        using var device = DeviceClient(api, created.Key);
+        var start = Now().AddHours(-2);
+        start = new DateTimeOffset(start.UtcTicks - (start.UtcTicks % TimeSpan.TicksPerMinute), TimeSpan.Zero);
+        // Two readings a minute for an hour: 10 and 20, so each minute averages 15.
+        await IngestAsync(device, [.. Enumerable.Range(0, 60).SelectMany(minute => new[] { ("temperature", start.AddMinutes(minute), 10.0), ("temperature", start.AddMinutes(minute).AddSeconds(30), 20.0) })]);
+
+        await RollUpAsync();
+        await RollUpAsync();
+        var series = await SeriesAsync(created.Device.Id, start.AddDays(-1), start.AddHours(1));
+
+        Assert.Equal(SeriesSource.Minute, series.Source);
+        Assert.Equal(120, series.Points.Sum(point => point.Count));
+        Assert.All(series.Points, point => Assert.Equal(15, point.Average, 6));
+        Assert.Equal((10, 20), (series.Points.Min(point => point.Minimum), series.Points.Max(point => point.Maximum)));
+    }
+
+    [Fact]
+    public async Task Exported_csv_has_one_line_per_reading()
+    {
+        var created = await CreateDeviceAsync(_admin.Client);
+        using var device = DeviceClient(api, created.Key);
+        var now = Now();
+        await IngestAsync(device, ("temperature", now.AddSeconds(-1), 4.25), ("temperature", now, 4.5));
+
+        var response = await _admin.Client.GetAsync($"/v1/devices/{created.Device.Id}/export?metric=temperature&{Range(now.AddMinutes(-1), now.AddMinutes(1))}", Token);
+
+        Assert.Equal("text/csv", response.Content.Headers.ContentType?.MediaType);
+        var lines = (await response.Content.ReadAsStringAsync(Token)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("time,value", lines[0]);
+        Assert.Equal(["4.25", "4.5"], lines.Skip(1).Select(line => line.Split(',')[1]));
+    }
+
+    [Theory]
+    [InlineData("from=2026-01-02T00:00:00Z&to=2026-01-01T00:00:00Z")]
+    [InlineData("from=2024-01-01T00:00:00Z&to=2026-01-01T00:00:00Z")]
+    [InlineData("from=2026-01-01T00:00:00Z")]
+    public async Task A_backwards_too_long_or_open_range_is_refused(string range)
+    {
+        var created = await CreateDeviceAsync(_admin.Client);
+
+        var response = await _admin.Client.GetAsync($"/v1/devices/{created.Device.Id}/series?metric=temperature&{range}", Token);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Retention_drops_each_table_after_its_own_period()
+    {
+        var created = await CreateDeviceAsync(_admin.Client);
+        var id = created.Device.Id;
+        var now = DateTimeOffset.UtcNow;
         await using (var scope = api.Services.CreateAsyncScope())
         {
+            var db = scope.ServiceProvider.GetRequiredService<ReadingsDbContext>();
+            // Ingestion refuses readings this old, so they are written straight to the table.
+            db.Readings.AddRange(new Reading { DeviceId = id, Metric = "temperature", Time = now.AddDays(-10), Value = 1 }, new Reading { DeviceId = id, Metric = "temperature", Time = now.AddMinutes(-5), Value = 2 });
+            await db.SaveChangesAsync(Token);
             var retention = api.Services.GetServices<IHostedService>().OfType<ReadingsRetentionLoop>().Single();
-            await retention.DropExpiredAsync(scope.ServiceProvider.GetRequiredService<ReadingsDbContext>(), Token);
+            await retention.DropExpiredAsync(db, Token);
         }
 
         await using var check = api.Services.CreateAsyncScope();
         var left = await check.ServiceProvider.GetRequiredService<ReadingsDbContext>().Readings
-            .IgnoreQueryFilters().Where(reading => reading.SensorId == sensor).Select(reading => reading.Value).ToListAsync(Token);
+            .Where(reading => reading.DeviceId == id && reading.Time > now.AddDays(-30)).Select(reading => reading.Value).ToListAsync(Token);
         Assert.Equal([2.0], left);
     }
 
-    private static string Sensor() => $"sensor-{Guid.NewGuid():N}";
-
-    private static object Reading(string sensor, int minute, double value) => new { sensorId = sensor, time = _start.AddMinutes(minute), value };
-
-    /// <summary>A from/to query string, in minutes after the tests' start time.</summary>
-    private static string Range(int fromMinute, int toMinute) =>
-        $"from={Uri.EscapeDataString(_start.AddMinutes(fromMinute).ToString("O"))}&to={Uri.EscapeDataString(_start.AddMinutes(toMinute).ToString("O"))}";
-
-    private static async Task<IngestReadingsResponse> IngestAsync(HttpClient client, object[] readings)
+    private async Task RollUpAsync()
     {
-        var response = await client.PostAsJsonAsync("/v1/readings", new { readings }, Token);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<IngestReadingsResponse>(Token))!;
+        await using var scope = api.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ReadingRollupJob>().RollUpAsync(scope.ServiceProvider.GetRequiredService<ReadingsDbContext>(), Token);
     }
 
-    private async Task<HttpClient> ClientAsync() => (await TestUsers.SignInNewUserAsync(api)).Client;
+    private async Task<SeriesResponse> SeriesAsync(Guid deviceId, DateTimeOffset from, DateTimeOffset to) =>
+        (await _admin.Client.GetFromJsonAsync<SeriesResponse>($"/v1/devices/{deviceId}/series?metric=temperature&{Range(from, to)}", Token))!;
+
+    private static string Range(DateTimeOffset from, DateTimeOffset to) =>
+        $"from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}";
 }

@@ -74,6 +74,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Jobs:RunServer", _started ? "false" : "true");
         builder.UseSetting("Email:Transport", "Log");
         builder.UseSetting("Email:FromAddress", "noreply@example.com");
+        // Sign-up is closed in the app; tests register throwaway users, and ClosedRegistrationTests checks it closed.
+        builder.UseSetting("Identity:AllowRegistration", "true");
+        builder.UseSetting("Alerts:EvaluationSeconds", "1");
         builder.ConfigureLogging(logging => logging.AddFakeLogging());
         builder.ConfigureTestServices(services =>
         {

@@ -80,33 +80,11 @@
     <value>The {0} field is not a valid fully-qualified http, https, or ftp URL.</value>
     <comment>UrlAttribute's default message.</comment>
   </data>
-  <data name="ValidationNoteSort" xml:space="preserve">
-    <value>Sort by up to {0} of {1}, each optionally prefixed with '-' for descending.</value>
-    <comment>NoteFilter's sort check.</comment>
-  </data>
   <data name="RateLimitTitle" xml:space="preserve">
     <value>Too many requests</value>
   </data>
   <data name="RateLimitDetail" xml:space="preserve">
     <value>The rate limit for this caller was reached. Try again later.</value>
-  </data>
-  <data name="NotePreconditionFailedTitle" xml:space="preserve">
-    <value>Precondition failed</value>
-  </data>
-  <data name="NotePreconditionFailedDetail" xml:space="preserve">
-    <value>If-Match does not name the note's current version. Read it again and reapply your change.</value>
-  </data>
-  <data name="NoteEditConflictTitle" xml:space="preserve">
-    <value>Edit conflict</value>
-  </data>
-  <data name="NoteEditConflictDetail" xml:space="preserve">
-    <value>The note changed since you read it. Read it again and reapply your change.</value>
-  </data>
-  <data name="NoteDuplicateTitleTitle" xml:space="preserve">
-    <value>Duplicate title</value>
-  </data>
-  <data name="NoteDuplicateTitleDetail" xml:space="preserve">
-    <value>A note with this title already exists.</value>
   </data>
   <data name="ReauthenticationTitle" xml:space="preserve">
     <value>Confirm it is you</value>
@@ -128,5 +106,56 @@
   </data>
   <data name="BreachedPassword" xml:space="preserve">
     <value>This password has appeared in a data breach, so attackers try it first. Choose another one.</value>
+  </data>
+  <data name="DeviceNameTakenTitle" xml:space="preserve">
+    <value>Duplicate name</value>
+  </data>
+  <data name="DeviceNameTakenDetail" xml:space="preserve">
+    <value>A device with this name already exists.</value>
+  </data>
+  <data name="DeviceRetiredTitle" xml:space="preserve">
+    <value>Device retired</value>
+  </data>
+  <data name="DeviceRetiredDetail" xml:space="preserve">
+    <value>This device is retired and takes no readings.</value>
+  </data>
+  <data name="ValidationMetricName" xml:space="preserve">
+    <value>Use lowercase letters, digits and underscores, starting with a letter.</value>
+  </data>
+  <data name="ValidationMetricRange" xml:space="preserve">
+    <value>The minimum must be below the maximum.</value>
+  </data>
+  <data name="ValidationMetricNamesUnique" xml:space="preserve">
+    <value>Each metric needs a name of its own.</value>
+  </data>
+  <data name="ValidationUnknownMetric" xml:space="preserve">
+    <value>The device has no metric with this name.</value>
+  </data>
+  <data name="ValidationRangeOrder" xml:space="preserve">
+    <value>From must be before to.</value>
+  </data>
+  <data name="ValidationRangeLength" xml:space="preserve">
+    <value>Ask for at most {0} days at a time.</value>
+  </data>
+  <data name="ValidationNoDataDuration" xml:space="preserve">
+    <value>A no-data rule needs at least 60 seconds.</value>
+  </data>
+  <data name="ValidationRuleMetric" xml:space="preserve">
+    <value>Choose the metric to watch.</value>
+  </data>
+  <data name="ValidationRuleThreshold" xml:space="preserve">
+    <value>Give a threshold.</value>
+  </data>
+  <data name="ValidationRuleRecipients" xml:space="preserve">
+    <value>Every recipient must be an email address.</value>
+  </data>
+  <data name="TeamMemberExistsTitle" xml:space="preserve">
+    <value>Already on the team</value>
+  </data>
+  <data name="TeamMemberExistsDetail" xml:space="preserve">
+    <value>Someone with this email is already on the team.</value>
+  </data>
+  <data name="ValidationUnknownRole" xml:space="preserve">
+    <value>Unknown role. Known roles: {0}.</value>
   </data>
 </root>

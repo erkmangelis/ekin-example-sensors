@@ -1,12 +1,13 @@
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace Sensors.Api.Features.Realtime;
 
 internal static class RealtimePolicies
 {
-    /// <summary>A signed-in user. API keys do not open real-time connections.</summary>
+    /// <summary>A signed-in user who may see the dashboard. API keys do not open real-time connections.</summary>
     public const string Connect = "realtime.connect";
 }
 
@@ -33,6 +34,7 @@ internal static class RealtimeSetup
             hub.ClientTimeoutInterval = TimeSpan.FromSeconds(options.KeepAliveSeconds * 2);
             hub.MaximumReceiveMessageSize = options.MaxMessageBytes;
         });
+        services.TryAddSingleton<RealtimeAudience>();
         services.AddSingleton<RealtimeConnections>();
         services.AddSingleton<RealtimePublisher>();
         services.AddSingleton<IRealtimePublisher>(provider => provider.GetRequiredService<RealtimePublisher>());
@@ -41,7 +43,10 @@ internal static class RealtimeSetup
         services.AddAuthorizationBuilder().AddPolicy(RealtimePolicies.Connect, policy => policy
             // Bearer tokens and cookie sessions both work; API keys do not.
             .AddAuthenticationSchemes(IdentityConstants.BearerScheme, IdentityConstants.ApplicationScheme)
-            .RequireAuthenticatedUser());
+            .RequireAuthenticatedUser()
+            // Every event here (readings, alerts) goes to everyone connected, so only people who may see
+            // the dashboard connect. Ekin's events went to one user each; these are for the whole team.
+            .RequireClaim(Permissions.ClaimType, Permissions.MonitoringRead));
 
         // Browsers cannot set headers on a WebSocket or EventSource, so on real-time routes only, the
         // token may come in the access_token query parameter, as SignalR's clients send it.
