@@ -1,5 +1,7 @@
 # Database
 
+> **In this app:** the development seed (`Database:SeedDevelopmentData`) makes the sample accounts, six devices with a day of readings, their rules and two past alerts (`Data/SampleData.cs`). Devices and alert rules are audited; the monitoring tables are in `AppDbContext`, readings and their summaries in `ReadingsDbContext`. Where this page names notes, read it as Ekin's example.
+
 PostgreSQL 18 through EF Core and Npgsql. The context is `AppDbContext` in `src/Sensors.Api/Data`.
 
 ## Connection string

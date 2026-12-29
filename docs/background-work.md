@@ -1,5 +1,7 @@
 # Background work
 
+> **In this app:** the recurring job is `ReadingRollupJob` (every minute, the minute and hour summaries), the queued job is `AlertEmailJob` (each alert email once, through `JobIdempotency.RunOnceAsync`), and the loops are `AlertEvaluationLoop` and `ReadingsRetentionLoop`. See [time-series.md](time-series.md). The notes jobs below are Ekin's examples, which this app removed.
+
 ## Repeating work inside the app
 
 For small housekeeping that every instance may do on its own, derive from `ScopedBackgroundLoop`

@@ -3,11 +3,13 @@ namespace Sensors.Api.Common;
 /// <summary>Event types the app publishes. Clients and webhook subscribers see these names.</summary>
 internal static class AppEventTypes
 {
-    public const string NoteCreated = "note.created";
-    public const string NoteUpdated = "note.updated";
-    public const string NoteDeleted = "note.deleted";
+    /// <summary>A device sent a batch; the data is the newest value of each metric in it.</summary>
+    public const string ReadingsReceived = "readings.received";
+    public const string AlertOpened = "alert.opened";
+    public const string AlertClosed = "alert.closed";
+    public const string AlertAcknowledged = "alert.acknowledged";
 
-    public static readonly string[] All = [NoteCreated, NoteUpdated, NoteDeleted];
+    public static readonly string[] All = [ReadingsReceived, AlertOpened, AlertClosed, AlertAcknowledged];
 }
 
 /// <summary>

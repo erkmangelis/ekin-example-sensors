@@ -72,32 +72,11 @@
   <data name="ValidationUrl" xml:space="preserve">
     <value>{0} alanı geçerli bir http, https veya ftp adresi değil.</value>
   </data>
-  <data name="ValidationNoteSort" xml:space="preserve">
-    <value>En fazla {0} alana göre sıralayın ({1}); azalan sıra için alanın önüne '-' koyun.</value>
-  </data>
   <data name="RateLimitTitle" xml:space="preserve">
     <value>Çok fazla istek</value>
   </data>
   <data name="RateLimitDetail" xml:space="preserve">
     <value>Bu istemci için istek sınırına ulaşıldı. Daha sonra tekrar deneyin.</value>
-  </data>
-  <data name="NotePreconditionFailedTitle" xml:space="preserve">
-    <value>Ön koşul sağlanmadı</value>
-  </data>
-  <data name="NotePreconditionFailedDetail" xml:space="preserve">
-    <value>If-Match notun güncel sürümünü göstermiyor. Notu yeniden okuyup değişikliğinizi tekrar uygulayın.</value>
-  </data>
-  <data name="NoteEditConflictTitle" xml:space="preserve">
-    <value>Düzenleme çakışması</value>
-  </data>
-  <data name="NoteEditConflictDetail" xml:space="preserve">
-    <value>Not, siz okuduktan sonra değişti. Yeniden okuyup değişikliğinizi tekrar uygulayın.</value>
-  </data>
-  <data name="NoteDuplicateTitleTitle" xml:space="preserve">
-    <value>Başlık zaten kullanılıyor</value>
-  </data>
-  <data name="NoteDuplicateTitleDetail" xml:space="preserve">
-    <value>Bu başlıkla bir not zaten var.</value>
   </data>
   <data name="ReauthenticationTitle" xml:space="preserve">
     <value>Siz olduğunuzu doğrulayın</value>
@@ -119,5 +98,56 @@
   </data>
   <data name="BreachedPassword" xml:space="preserve">
     <value>Bu parola bir veri sızıntısında yer aldı, bu yüzden saldırganlar önce onu dener. Başka bir parola seçin.</value>
+  </data>
+  <data name="DeviceNameTakenTitle" xml:space="preserve">
+    <value>Yinelenen ad</value>
+  </data>
+  <data name="DeviceNameTakenDetail" xml:space="preserve">
+    <value>Bu adda bir cihaz zaten var.</value>
+  </data>
+  <data name="DeviceRetiredTitle" xml:space="preserve">
+    <value>Cihaz kullanımdan kaldırıldı</value>
+  </data>
+  <data name="DeviceRetiredDetail" xml:space="preserve">
+    <value>Bu cihaz kullanımdan kaldırıldı ve ölçüm almıyor.</value>
+  </data>
+  <data name="ValidationMetricName" xml:space="preserve">
+    <value>Küçük harf, rakam ve alt çizgi kullanın; bir harfle başlayın.</value>
+  </data>
+  <data name="ValidationMetricRange" xml:space="preserve">
+    <value>En küçük değer en büyük değerden küçük olmalı.</value>
+  </data>
+  <data name="ValidationMetricNamesUnique" xml:space="preserve">
+    <value>Her ölçünün kendine ait bir adı olmalı.</value>
+  </data>
+  <data name="ValidationUnknownMetric" xml:space="preserve">
+    <value>Cihazda bu adda bir ölçü yok.</value>
+  </data>
+  <data name="ValidationRangeOrder" xml:space="preserve">
+    <value>Başlangıç bitişten önce olmalı.</value>
+  </data>
+  <data name="ValidationRangeLength" xml:space="preserve">
+    <value>Tek seferde en fazla {0} gün isteyin.</value>
+  </data>
+  <data name="ValidationNoDataDuration" xml:space="preserve">
+    <value>Veri yok kuralı en az 60 saniye ister.</value>
+  </data>
+  <data name="ValidationRuleMetric" xml:space="preserve">
+    <value>İzlenecek ölçüyü seçin.</value>
+  </data>
+  <data name="ValidationRuleThreshold" xml:space="preserve">
+    <value>Bir eşik değeri girin.</value>
+  </data>
+  <data name="ValidationRuleRecipients" xml:space="preserve">
+    <value>Her alıcı bir e-posta adresi olmalı.</value>
+  </data>
+  <data name="TeamMemberExistsTitle" xml:space="preserve">
+    <value>Zaten ekipte</value>
+  </data>
+  <data name="TeamMemberExistsDetail" xml:space="preserve">
+    <value>Bu e-posta adresine sahip biri zaten ekipte.</value>
+  </data>
+  <data name="ValidationUnknownRole" xml:space="preserve">
+    <value>Bilinmeyen rol. Bilinen roller: {0}.</value>
   </data>
 </root>

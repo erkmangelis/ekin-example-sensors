@@ -15,8 +15,10 @@ internal static class DatabaseSetup
             .ValidateOnStart();
 
         builder.Services.AddSingleton<AuditableEntityInterceptor>();
+        builder.Services.AddScoped<DatabaseRouting>();
         builder.Services.AddDbContext<AppDbContext>((services, options) => options
-            .UseAppDatabase(services.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString)
+            .UseAppDatabase(services.GetRequiredService<DatabaseRouting>().ConnectionString
+                ?? services.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString)
             .AddInterceptors(services.GetRequiredService<AuditableEntityInterceptor>()));
 
         builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>(tags: [Observability.ReadyTag]);

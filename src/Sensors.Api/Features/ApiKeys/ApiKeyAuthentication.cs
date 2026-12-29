@@ -58,11 +58,17 @@ internal sealed partial class ApiKeyAuthenticationHandler(
                 .ExecuteUpdateAsync(update => update.SetProperty(candidate => candidate.LastUsedAt, now), Context.RequestAborted);
         }
 
+        // The owner's roles come along, so a key can never do more than its owner may: policies that take
+        // keys check the scope and the owner's permission. Ekin's keys carried scopes only.
+        var roles = await db.UserRoles.Where(userRole => userRole.UserId == key.OwnerId)
+            .Join(db.Roles, userRole => userRole.RoleId, role => role.Id, (_, role) => role.Name!)
+            .ToListAsync(Context.RequestAborted);
         var identity = new ClaimsIdentity(
             [
                 new Claim(ClaimTypes.NameIdentifier, key.OwnerId),
                 new Claim(KeyIdClaimType, key.Id.ToString()),
                 .. key.Scopes.Select(scope => new Claim(ApiKeyScopes.ClaimType, scope)),
+                .. roles.Select(role => new Claim(ClaimTypes.Role, role)),
             ],
             SchemeName);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));

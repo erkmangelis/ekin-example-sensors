@@ -5,9 +5,17 @@ using Microsoft.EntityFrameworkCore;
 namespace Sensors.Api.Data;
 
 internal sealed class AppDbContext(DbContextOptions<AppDbContext> options)
-    : IdentityDbContext<AppUser>(options), IDataProtectionKeyContext, INotesDbContext
+    : IdentityDbContext<AppUser>(options), IDataProtectionKeyContext
 {
-    public DbSet<Note> Notes => Set<Note>();
+    public DbSet<Device> Devices => Set<Device>();
+
+    public DbSet<DeviceKey> DeviceKeys => Set<DeviceKey>();
+
+    public DbSet<AlertRule> AlertRules => Set<AlertRule>();
+
+    public DbSet<AlertRuleState> AlertRuleStates => Set<AlertRuleState>();
+
+    public DbSet<Alert> Alerts => Set<Alert>();
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
@@ -27,6 +35,4 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
     }
-
-    bool INotesDbContext.IsUniqueViolation(DbUpdateException exception) => DatabaseErrors.IsUniqueViolation(exception);
 }

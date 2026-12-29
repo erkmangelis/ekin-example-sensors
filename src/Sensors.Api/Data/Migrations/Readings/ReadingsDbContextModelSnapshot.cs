@@ -3,8 +3,8 @@ using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using Sensors.Api.Features.Readings;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+using Sensors.Api.Features.Readings;
 
 #nullable disable
 
@@ -17,17 +17,78 @@ namespace Sensors.Api.Data.Migrations.Readings
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "timescaledb");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ReadingsPerHour", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Metric")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("Bucket")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double>("Average")
+                        .HasColumnType("double precision");
+
+                    b.Property<long>("Count")
+                        .HasColumnType("bigint");
+
+                    b.Property<double>("Maximum")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Minimum")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("DeviceId", "Metric", "Bucket");
+
+                    b.ToTable("ReadingsPerHour", (string)null);
+                });
+
+            modelBuilder.Entity("ReadingsPerMinute", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Metric")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("Bucket")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double>("Average")
+                        .HasColumnType("double precision");
+
+                    b.Property<long>("Count")
+                        .HasColumnType("bigint");
+
+                    b.Property<double>("Maximum")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Minimum")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("DeviceId", "Metric", "Bucket");
+
+                    b.ToTable("ReadingsPerMinute", (string)null);
+                });
+
             modelBuilder.Entity("Sensors.Api.Features.Readings.Reading", b =>
                 {
-                    b.Property<string>("SensorId")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Metric")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<DateTimeOffset>("Time")
                         .HasColumnType("timestamp with time zone");
@@ -35,9 +96,23 @@ namespace Sensors.Api.Data.Migrations.Readings
                     b.Property<double>("Value")
                         .HasColumnType("double precision");
 
-                    b.HasKey("SensorId", "Time");
+                    b.HasKey("DeviceId", "Metric", "Time");
 
                     b.ToTable("Readings", (string)null);
+                });
+
+            modelBuilder.Entity("Sensors.Api.Features.Readings.RollupProgress", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTimeOffset>("UpTo")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("RollupProgress");
                 });
 #pragma warning restore 612, 618
         }

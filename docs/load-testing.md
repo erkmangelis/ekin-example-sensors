@@ -1,6 +1,8 @@
 # Load testing
 
-`loadtest/notes.js` is a [k6](https://grafana.com/docs/k6/latest/) script. Each virtual user
+> **In this app:** `loadtest/ingest.js` plays devices sending batches (`-e DEVICE_KEYS=dk_...,dk_...`) and, with `-e TOKEN=...`, a person reading the dashboard and a chart. Without either it measures the health check, which is what CI runs. The numbers below are Ekin's, measured on its notes example; this app has not been measured yet.
+
+`loadtest/ingest.js` is a [k6](https://grafana.com/docs/k6/latest/) script. Each virtual user
 creates a note, reads it and lists notes, over and over. It fails when:
 
 - more than 1% of requests fail,
@@ -18,11 +20,11 @@ measured: one client from one IP hits it in seconds):
 ```bash
 echo "RATE_LIMITING_ENABLED=false" >> .env
 docker compose up -d --build
-docker run --rm -i --network host grafana/k6:2.4.0 run - < loadtest/notes.js
+docker run --rm -i --network host grafana/k6:2.4.0 run - < loadtest/ingest.js
 ```
 
-Change the load with `-e`: `docker run --rm -i --network host -e VUS=50 -e DURATION=2m grafana/k6:2.4.0 run - < loadtest/notes.js`.
-With k6 installed, `k6 run -e VUS=50 loadtest/notes.js` does the same.
+Change the load with `-e`: `docker run --rm -i --network host -e VUS=50 -e DURATION=2m grafana/k6:2.4.0 run - < loadtest/ingest.js`.
+With k6 installed, `k6 run -e VUS=50 loadtest/ingest.js` does the same.
 
 The notes endpoints need a caller. Pass a bearer token (`-e TOKEN=...`) or an API key with the
 `notes:read` and `notes:write` scopes (`-e API_KEY=...`). Without either, the script measures only

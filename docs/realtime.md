@@ -1,5 +1,7 @@
 # Real-time
 
+> **In this app:** the events are `readings.received`, `alert.opened`, `alert.closed` and `alert.acknowledged` (`Common/AppEvents.cs`). They are for the whole team, so they are published with no user and reach every connection whose user has `monitoring.read` (the connect policy requires it). `RealtimeAudience` is the seam the demo uses to keep visitors apart. The examples below are Ekin's, written for its notes example.
+
 Connected clients hear about changes as they happen, on three channels. All three carry the same
 events; pick the one that suits the client.
 

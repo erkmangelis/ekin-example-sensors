@@ -1,0 +1,48 @@
+# The demo, in one command and with nothing to fill in:
+#   docker compose -f compose.demo.yaml up --build
+# then open http://localhost:8080. Every browser tab gets its own copy of the sample site (its own
+# PostgreSQL database with TimescaleDB, made from a template, plus a fresh day of readings), which is
+# dropped after 45 idle minutes. The sample devices are simulated by the page, which sends their
+# readings to the real ingest endpoint with their device keys. Alert emails go to the in-app inbox,
+# not out. This is not a deployment: compose.yaml and docs/deployment.md are.
+name: sensors-demo
+
+services:
+  demo:
+    build:
+      context: .
+      target: final
+    image: sensors-demo:local
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Api__UseHttpsRedirection: "false"
+      # The demo makes and drops a database per visitor, so it signs in as the server's superuser.
+      ConnectionStrings__Default: Host=db;Database=app;Username=postgres;Password=demo-only
+      Database__MigrateOnStartup: "true"
+      Demo__Enabled: "true"
+      Alerts__DashboardUrl: http://localhost:${DEMO_PORT:-8080}
+      # Throwaway data on one machine: no certificate for the keys, no mail server, no password
+      # check against the breach list (the sample password is printed on the sign-in page).
+      DataProtection__AllowUnencryptedKeys: "true"
+      Email__FromAddress: alerts@sensors.example
+      Email__Smtp__Host: unused.invalid
+      BreachedPasswords__Enabled: "false"
+    ports:
+      - "${DEMO_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    # PostgreSQL with TimescaleDB, Apache-2 edition only (-oss).
+    image: timescale/timescaledb:2.26.0-pg18-oss
+    environment:
+      POSTGRES_PASSWORD: demo-only
+      POSTGRES_DB: app
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
+      interval: 3s
+      timeout: 3s
+      retries: 20

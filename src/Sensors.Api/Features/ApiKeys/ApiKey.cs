@@ -38,8 +38,8 @@ internal static class ApiKeyScopes
 {
     public const string ClaimType = "scope";
 
-    public const string NotesRead = "notes:read";
-    public const string NotesWrite = "notes:write";
+    /// <summary>Read devices, history and alerts, for a script or a report. Devices send readings with their own keys, never with these.</summary>
+    public const string MonitoringRead = "monitoring:read";
 
-    public static readonly string[] All = [NotesRead, NotesWrite];
+    public static readonly string[] All = [MonitoringRead];
 }

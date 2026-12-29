@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Net.ServerSentEvents;
 using System.Net.WebSockets;
 using System.Text;
@@ -9,7 +8,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 namespace Sensors.Api.IntegrationTests.Realtime;
 
-/// <summary>Connected clients on each channel hear about note changes as they happen.</summary>
+/// <summary>Connected clients on each channel hear readings and alerts as they happen.</summary>
 public sealed class RealtimeTests(ApiFactory api)
 {
     private static readonly TimeSpan _wait = TimeSpan.FromSeconds(15);
@@ -18,33 +17,33 @@ public sealed class RealtimeTests(ApiFactory api)
     private static readonly int[] _futureVersion = [99];
 
     [Fact]
-    public async Task A_signalr_client_hears_about_a_new_note()
+    public async Task A_signalr_client_hears_a_new_reading()
     {
-        var (client, token) = await CallerAsync();
-        var title = UniqueTitle();
+        var (_, token) = await CallerAsync();
+        var device = await DeviceAsync();
         var heard = new TaskCompletionSource<Received>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var connection = Hub(token);
         connection.On<Received>(RealtimeHub.EventMethod, message =>
         {
-            if (message.Type == AppEventTypes.NoteCreated && message.Data.GetProperty("title").GetString() == title)
+            if (message.Type == AppEventTypes.ReadingsReceived && message.Data.GetProperty("deviceId").GetGuid() == device.Device.Id)
             {
                 heard.TrySetResult(message);
             }
         });
         await connection.StartAsync(TestContext.Current.CancellationToken);
 
-        var note = await CreateNoteAsync(client, title);
+        await SendReadingAsync(device, 4.5);
 
         var message = await heard.Task.WaitAsync(_wait, TestContext.Current.CancellationToken);
-        Assert.Equal(note.Id, message.Data.GetProperty("id").GetGuid());
+        Assert.Equal(4.5, message.Data.GetProperty("values")[0].GetProperty("value").GetDouble());
         Assert.NotEqual(default, await connection.InvokeAsync<DateTimeOffset>(nameof(RealtimeHub.Ping), TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task An_event_stream_hears_about_a_new_note()
+    public async Task An_event_stream_hears_a_new_reading()
     {
         var (client, _) = await CallerAsync();
-        var title = UniqueTitle();
+        var device = await DeviceAsync();
         using var timeout = Timeout();
         using var response = await client.GetAsync(new Uri("/v1/realtime/events", UriKind.Relative), HttpCompletionOption.ResponseHeadersRead, timeout.Token);
         Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
@@ -52,29 +51,22 @@ public sealed class RealtimeTests(ApiFactory api)
         Assert.True(await events.MoveNextAsync());
         Assert.Equal(RealtimeEndpoints.ConnectedEvent, events.Current.EventType);
 
-        var note = await CreateNoteAsync(client, title);
+        await SendReadingAsync(device, 5.5);
 
-        var heard = await NextAsync(events, item => item.EventType == AppEventTypes.NoteCreated && Data(item).GetProperty("title").GetString() == title);
-        Assert.Equal(note.Id, Data(heard).GetProperty("id").GetGuid());
+        var heard = await NextAsync(events, item => item.EventType == AppEventTypes.ReadingsReceived && Data(item).GetProperty("deviceId").GetGuid() == device.Device.Id);
+        Assert.Equal("temperature", Data(heard).GetProperty("values")[0].GetProperty("metric").GetString());
         Assert.False(string.IsNullOrEmpty(heard.EventId));
     }
 
     [Fact]
-    public async Task A_user_hears_only_about_their_own_notes()
+    public async Task A_user_who_may_not_see_the_dashboard_cannot_connect()
     {
-        var (other, _) = await CallerAsync();
-        var (client, _) = await CallerAsync();
-        using var timeout = Timeout();
-        using var response = await client.GetAsync(new Uri("/v1/realtime/events", UriKind.Relative), HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-        await using var events = SseParser.Create(await response.Content.ReadAsStreamAsync(timeout.Token)).EnumerateAsync(timeout.Token).GetAsyncEnumerator(timeout.Token);
-        Assert.True(await events.MoveNextAsync());
+        // Every event goes to everyone connected, so only people with the monitoring permission connect.
+        var nobody = await TestUsers.SignInNewUserAsync(api);
 
-        await CreateNoteAsync(other, UniqueTitle());
-        var own = await CreateNoteAsync(client, UniqueTitle());
+        using var response = await nobody.Client.GetAsync(new Uri("/v1/realtime/events", UriKind.Relative), TestContext.Current.CancellationToken);
 
-        // Events arrive in order, so the first note event is the user's own only if the other one never came.
-        var first = await NextAsync(events, item => item.EventType != RealtimeEndpoints.HeartbeatEvent);
-        Assert.Equal(own.Id, Data(first).GetProperty("id").GetGuid());
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]
@@ -99,10 +91,10 @@ public sealed class RealtimeTests(ApiFactory api)
     }
 
     [Fact]
-    public async Task A_websocket_client_agrees_a_version_and_hears_about_a_new_note()
+    public async Task A_websocket_client_agrees_a_version_and_hears_a_new_reading()
     {
-        var (client, token) = await CallerAsync();
-        var title = UniqueTitle();
+        var (_, token) = await CallerAsync();
+        var device = await DeviceAsync();
         using var socket = await ConnectAsync(token);
 
         await SendAsync(socket, new { type = "hello", versions = _knownAndFutureVersions });
@@ -113,13 +105,12 @@ public sealed class RealtimeTests(ApiFactory api)
         await SendAsync(socket, new { type = "ping" });
         Assert.Equal("pong", (await ReceiveAsync(socket, frame => frame.GetProperty("type").GetString() != "event")).GetProperty("type").GetString());
 
-        var note = await CreateNoteAsync(client, title);
-        // Other tests' events reach this socket too (some carry no title), so wait for this note's own event.
-        var frame = await ReceiveAsync(socket, frame => frame.GetProperty("type").GetString() != "event" || IsNoteCreated(frame, title));
+        await SendReadingAsync(device, 6.5);
+        // Other tests' events reach this socket too, so wait for this device's own event.
+        var frame = await ReceiveAsync(socket, frame => frame.GetProperty("type").GetString() != "event" || IsReadingFrom(frame, device.Device.Id));
 
         Assert.Equal("event", frame.GetProperty("type").GetString());
-        Assert.Equal(AppEventTypes.NoteCreated, frame.GetProperty("event").GetString());
-        Assert.Equal(note.Id, frame.GetProperty("data").GetProperty("id").GetGuid());
+        Assert.Equal(AppEventTypes.ReadingsReceived, frame.GetProperty("event").GetString());
     }
 
     [Fact]
@@ -164,7 +155,7 @@ public sealed class RealtimeTests(ApiFactory api)
 
     private async Task<(HttpClient Client, string? Token)> CallerAsync()
     {
-        var user = await TestUsers.SignInNewUserAsync(api);
+        var user = await TestUsers.SignInNewUserAsync(api, Roles.Operator);
         return (user.Client, user.AccessToken);
     }
 
@@ -208,10 +199,10 @@ public sealed class RealtimeTests(ApiFactory api)
     private static Task SendAsync(WebSocket socket, object frame) =>
         socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(frame), WebSocketMessageType.Text, endOfMessage: true, TestContext.Current.CancellationToken);
 
-    private static bool IsNoteCreated(JsonElement frame, string title) =>
-        frame.GetProperty("event").GetString() == AppEventTypes.NoteCreated
-        && frame.GetProperty("data").TryGetProperty("title", out var heard)
-        && heard.GetString() == title;
+    private static bool IsReadingFrom(JsonElement frame, Guid deviceId) =>
+        frame.GetProperty("event").GetString() == AppEventTypes.ReadingsReceived
+        && frame.GetProperty("data").TryGetProperty("deviceId", out var heard)
+        && heard.GetGuid() == deviceId;
 
     /// <summary>The next frame <paramref name="match"/> accepts; other tests' events may come first.</summary>
     private static async Task<JsonElement> ReceiveAsync(WebSocket socket, Func<JsonElement, bool> match)
@@ -266,11 +257,16 @@ public sealed class RealtimeTests(ApiFactory api)
 
     private static JsonElement Data(SseItem<string> item) => JsonSerializer.Deserialize<JsonElement>(item.Data).GetProperty("data");
 
-    private static async Task<NoteResponse> CreateNoteAsync(HttpClient client, string title)
+    private async Task<DeviceKeyResponse> DeviceAsync()
     {
-        var created = await client.PostAsJsonAsync("/v1/notes", new { title, content = "Live" }, TestContext.Current.CancellationToken);
-        created.EnsureSuccessStatusCode();
-        return (await created.Content.ReadFromJsonAsync<NoteResponse>(TestContext.Current.CancellationToken))!;
+        var admin = await TestUsers.SignInNewUserAsync(api, Roles.Admin);
+        return await Monitoring.Monitoring.CreateDeviceAsync(admin.Client);
+    }
+
+    private async Task SendReadingAsync(DeviceKeyResponse device, double value)
+    {
+        using var client = Monitoring.Monitoring.DeviceClient(api, device.Key);
+        await Monitoring.Monitoring.IngestAsync(client, ("temperature", Monitoring.Monitoring.Now(), value));
     }
 
     private static CancellationTokenSource Timeout()
@@ -280,5 +276,4 @@ public sealed class RealtimeTests(ApiFactory api)
         return timeout;
     }
 
-    private static string UniqueTitle() => $"Live {Guid.NewGuid():N}";
 }

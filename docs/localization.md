@@ -1,5 +1,7 @@
 # Languages
 
+> **In this app:** the messages in `Resources/` cover devices, rules and the team (`Messages.resx`, `Messages.tr.resx`). The examples below name Ekin's notes routes.
+
 The API answers in the language the client asks for with `Accept-Language`, from the languages in
 `Localization:Languages` (`en` and `tr`). Anything else gets `Localization:DefaultLanguage` (`en`).
 `Content-Language` on the response says which one it got.

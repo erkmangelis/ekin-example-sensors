@@ -29,6 +29,17 @@ internal sealed class EmailTemplates(IOptions<EmailOptions> options)
         paragraphs: [$"Your password reset code is {code}.", "If you did not ask for it, ignore this email; your password stays the same."],
         action: null);
 
+    public EmailMessage TeamInvitation(string to, string role, string code) => Render(
+        to,
+        subject: $"You were added to {AppName}",
+        paragraphs:
+        [
+            $"An admin added you to {AppName} as {role}.",
+            $"To choose your password, open the sign-in page, pick \"Set a password\" and enter this email address and the code {code}.",
+            "If you did not expect this, ignore this email.",
+        ],
+        action: null);
+
     private static EmailMessage Render(string to, string subject, string[] paragraphs, (string Label, string Url)? action)
     {
         var html = HtmlEncoder.Default;
